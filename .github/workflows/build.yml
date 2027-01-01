@@ -12,16 +12,25 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Download project
         uses: actions/checkout@v4
 
-      - name: Build Unity Android
+      - name: Check Unity project
+        run: |
+          echo "Checking Unity files..."
+          test -f ProjectSettings/ProjectVersion.txt
+          test -f Packages/manifest.json
+          test -d Assets
+          echo "Unity project structure OK"
+
+      - name: Build Android APK
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
+          projectPath: .
           targetPlatform: Android
           buildsPath: Builds
           buildName: ZhlobinRP
@@ -33,3 +42,4 @@ jobs:
           name: Zhlobin-RP-APK
           path: Builds/**/*.apk
           if-no-files-found: error
+          retention-days: 14
