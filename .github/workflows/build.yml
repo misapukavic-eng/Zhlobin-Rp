@@ -1,5 +1,5 @@
 
-name: Build Zhlobin RP APK
+name: Zhlobin RP - Android APK Build
 
 on:
   workflow_dispatch:
@@ -7,39 +7,94 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Build Zhlobin RP
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download project
+      # 1. Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check Unity project
+      # 2. Find Unity project automatically
+      - name: Find Unity project
+        id: locate
+        shell: bash
         run: |
-          echo "Checking Unity files..."
-          test -f ProjectSettings/ProjectVersion.txt
-          test -f Packages/manifest.json
-          test -d Assets
-          echo "Unity project structure OK"
+          echo "Searching for Unity project..."
 
-      - name: Build Android APK
+          find . -maxdepth 6 \
+            -type f \
+            -path "*/ProjectSettings/ProjectVersion.txt" \
+            -print
+
+          PROJECT_FILE=$(find . -maxdepth 6 \
+            -type f \
+            -path "*/ProjectSettings/ProjectVersion.txt" \
+            -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: ProjectVersion.txt not found!"
+            echo "Repository contents:"
+            ls -la
+            find . -maxdepth 4 -type d -print
+            exit 1
+          fi
+
+          PROJECT_PATH="${PROJECT_FILE%/ProjectSettings/ProjectVersion.txt}"
+
+          if [ "$PROJECT_PATH" = "." ]; then
+            PROJECT_PATH="."
+          fi
+
+          if [ ! -f "$PROJECT_PATH/Packages/manifest.json" ]; then
+            echo "ERROR: Packages/manifest.json missing!"
+            exit 1
+          fi
+
+          if [ ! -d "$PROJECT_PATH/Assets" ]; then
+            echo "ERROR: Assets folder missing!"
+            exit 1
+          fi
+
+          echo "Unity project found: $PROJECT_PATH"
+          echo "project_path=$PROJECT_PATH" >> "$GITHUB_OUTPUT"
+
+      # 3. Build Android APK
+      - name: Build Unity Android
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          projectPath: .
+          projectPath: ${{ steps.locate.outputs.project_path }}
           targetPlatform: Android
           buildsPath: Builds
           buildName: ZhlobinRP
           allowDirtyBuild: true
 
+      # 4. Find APK
+      - name: Check APK
+        shell: bash
+        run: |
+          echo "Searching for APK..."
+          find Builds -type f -name "*.apk" -print
+
+          if ! find Builds -type f -name "*.apk" | grep -q .; then
+            echo "ERROR: APK was not generated!"
+            exit 1
+          fi
+
+      # 5. Upload APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Zhlobin-RP-APK
+          name: Zhlobin-RP-Android
           path: Builds/**/*.apk
           if-no-files-found: error
           retention-days: 14
